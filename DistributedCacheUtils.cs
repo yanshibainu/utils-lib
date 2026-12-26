@@ -1,6 +1,5 @@
-﻿using System.IO;
-using System.Runtime.Serialization.Formatters.Binary;
-using System.Text;
+﻿using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 
 namespace utils_lib
@@ -21,20 +20,12 @@ namespace utils_lib
 
         public static byte[] ObjectToByteArray(object obj)
         {
-            var binaryFormatter = new BinaryFormatter();
-            using var memoryStream = new MemoryStream();
-            binaryFormatter.Serialize(memoryStream, obj);
-            return memoryStream.ToArray();
+            return JsonSerializer.SerializeToUtf8Bytes(obj);
         }
 
         public static T ByteArrayToObject<T>(byte[] bytes)
         {
-            using var memoryStream = new MemoryStream();
-            var binaryFormatter = new BinaryFormatter();
-            memoryStream.Write(bytes, 0, bytes.Length);
-            memoryStream.Seek(0, SeekOrigin.Begin);
-            var obj = binaryFormatter.Deserialize(memoryStream);
-            return (T)obj;
+            return JsonSerializer.Deserialize<T>(bytes);
         }
     }
 }
