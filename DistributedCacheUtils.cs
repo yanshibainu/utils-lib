@@ -1,12 +1,18 @@
-﻿using System.IO;
-using System.Runtime.Serialization.Formatters.Binary;
+﻿using System;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 
 namespace utils_lib
 {
     public static class DistributedCacheUtils
     {
+        private static readonly JsonSerializerOptions SerializerOptions = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true
+        };
+
         public static string GetKey(HttpContext httpContext)
         {
             return new StringBuilder()
@@ -21,20 +27,44 @@ namespace utils_lib
 
         public static byte[] ObjectToByteArray(object obj)
         {
-            var binaryFormatter = new BinaryFormatter();
-            using var memoryStream = new MemoryStream();
-            binaryFormatter.Serialize(memoryStream, obj);
-            return memoryStream.ToArray();
+            var payload = new CachePayload
+            {
+                Type = obj?.GetType().AssemblyQualifiedName,
+                Value = obj == null
+                    ? JsonSerializer.SerializeToElement<object>(null, SerializerOptions)
+                    : JsonSerializer.SerializeToElement(obj, obj.GetType(), SerializerOptions)
+            };
+
+            return JsonSerializer.SerializeToUtf8Bytes(payload, SerializerOptions);
         }
 
         public static T ByteArrayToObject<T>(byte[] bytes)
         {
-            using var memoryStream = new MemoryStream();
-            var binaryFormatter = new BinaryFormatter();
-            memoryStream.Write(bytes, 0, bytes.Length);
-            memoryStream.Seek(0, SeekOrigin.Begin);
-            var obj = binaryFormatter.Deserialize(memoryStream);
-            return (T)obj;
+            var payload = JsonSerializer.Deserialize<CachePayload>(bytes, SerializerOptions);
+            if (payload == null || string.IsNullOrEmpty(payload.Type) || payload.Value.ValueKind == JsonValueKind.Undefined)
+            {
+                throw new JsonException("Cache payload is missing type metadata.");
+            }
+
+            if (typeof(T) == typeof(object))
+            {
+                var type = Type.GetType(payload.Type, throwOnError: false);
+                if (type == null)
+                {
+                    throw new JsonException("Cache payload type could not be resolved.");
+                }
+
+                return (T)JsonSerializer.Deserialize(payload.Value.GetRawText(), type, SerializerOptions);
+            }
+
+            return JsonSerializer.Deserialize<T>(payload.Value.GetRawText(), SerializerOptions);
+        }
+
+        private sealed class CachePayload
+        {
+            public string Type { get; set; }
+
+            public JsonElement Value { get; set; }
         }
     }
 }

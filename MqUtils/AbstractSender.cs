@@ -26,13 +26,15 @@ namespace utils_lib.MqUtils
         public void Send(T t)
         {
             if (!ConnectionExists()) return;
-            using var channel = _connection.CreateModel();
-            channel.QueueDeclare(queue: _queueName, durable: false, exclusive: false, autoDelete: false, arguments: null);
+            using var channel = _connection.CreateChannelAsync().GetAwaiter().GetResult();
+            channel.QueueDeclareAsync(queue: _queueName, durable: false, exclusive: false, autoDelete: false, arguments: null)
+                .GetAwaiter().GetResult();
 
             var json = JsonSerializer.Serialize(t);
             var body = Encoding.UTF8.GetBytes(json);
 
-            channel.BasicPublish(exchange: "", routingKey: _queueName, basicProperties: null, body: body);
+            channel.BasicPublishAsync(exchange: "", routingKey: _queueName, body: body)
+                .GetAwaiter().GetResult();
         }
 
         private void CreateConnection()
@@ -45,7 +47,7 @@ namespace utils_lib.MqUtils
                     UserName = _username,
                     Password = _password
                 };
-                _connection = factory.CreateConnection();
+                _connection = factory.CreateConnectionAsync().GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {

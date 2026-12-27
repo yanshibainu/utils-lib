@@ -26,7 +26,17 @@ namespace utils_lib.Filters
             var bytes = _distributedCache.Get(cacheKey);
 
             if (bytes == null) return;
-            var byteArrayToObject = DistributedCacheUtils.ByteArrayToObject<object>(bytes);
+
+            object byteArrayToObject;
+            try
+            {
+                byteArrayToObject = DistributedCacheUtils.ByteArrayToObject<object>(bytes);
+            }
+            catch (System.Exception)
+            {
+                _distributedCache.Remove(cacheKey);
+                return;
+            }
 
             context.Result = new JsonResult(byteArrayToObject);
         }
